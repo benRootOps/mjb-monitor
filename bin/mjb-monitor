@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Lanceur hors installation : fonctionne sans pip ni connexion, depuis n'importe quel dossier.
+# La config (config/config.yaml) et les fichiers générés (docker/generated) restent relatifs
+# au dossier où tu lances la commande, comme avec 'python3 -m cli.main'.
+set -euo pipefail
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+ROOT="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m cli.main "$@"

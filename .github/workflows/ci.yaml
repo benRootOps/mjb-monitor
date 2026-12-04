@@ -1,0 +1,31 @@
+
+name: MJ Monitor Agent - CI
+
+on:
+  push:
+    branches:
+      - dev
+
+jobs:
+  runner-check:
+    name: Vérification du runner
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Informations sur l'environnement
+        run: |
+          echo "CI Gitea démarrée"
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Branch: $GITHUB_REF"
+
+          echo "Python version:"
+          python3 --version
+
+          echo "Git version:"
+          git --version
+
+          echo "Working directory:"
+          pwd
+
+          echo "Workspace contents:"
+          ls -la

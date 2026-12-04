@@ -1,0 +1,28 @@
+# Exemple de configuration MJB Monitor Agent.
+# Pour ta propre configuration, copie ce fichier en config/config.local.yaml
+# (ignoré par git) puis : mjb-monitor --config config/config.local.yaml up
+
+projects:
+  - name: backend-api          # nom du projet : minuscules, chiffres et '-'
+    network: mjb-monitor-net   # réseau Docker partagé avec le projet (à créer une fois)
+    targets:
+      - name: api              # nom de la cible
+        host: api              # nom du conteneur (ou adresse IPv4) à interroger
+        port: 8000             # port qui expose les métriques
+        # metrics_path: /metrics   # optionnel, /metrics par défaut
+  # - name: traefik
+  #   network: traefik
+  #   targets:
+  #     - name: traefik-test
+  #       host: traefik-test
+  #       port: 8082
+
+# Métriques du serveur (CPU, RAM, disque) via node-exporter.
+host_metrics: false
+
+# Alertes Telegram. Il faut TELEGRAM_TOKEN et TELEGRAM_CHAT_ID dans ton fichier de variables.
+telegram_alerts: false
+
+plugins:
+  prometheus: true
+  grafana: true

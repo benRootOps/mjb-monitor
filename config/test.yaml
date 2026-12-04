@@ -1,0 +1,6 @@
+projects:
+  - name: demo
+    targets:
+      - name: fake
+        host: host.docker.internal
+        port: 9100

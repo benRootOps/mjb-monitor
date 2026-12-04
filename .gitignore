@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+docker/generated/*
+!docker/generated/.gitkeep
+*.egg-info/
+build/
+dist/
+config/config.local.yaml
+venv/
