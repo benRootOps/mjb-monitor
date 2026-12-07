@@ -1,11 +1,20 @@
+# Python
 __pycache__/
 .pytest_cache/
-.venv/
-.env
-docker/generated/*
-!docker/generated/.gitkeep
 *.egg-info/
 build/
 dist/
-config/config.local.yaml
+.venv/
 venv/
+
+# configuration et secrets personnels
+config/*.local.yaml
+.env
+*.env
+
+# fichiers générés (le .gitkeep garde le dossier dans le dépôt)
+docker/generated/*
+!docker/generated/.gitkeep
+
+# notes de test
+traefik.txt
