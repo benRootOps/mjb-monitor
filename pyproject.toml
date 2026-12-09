@@ -1,22 +1,51 @@
 [build-system]
+
 requires = ["setuptools>=64", "wheel"]
+
 build-backend = "setuptools.build_meta"
 
+
+
 [project]
+
 name = "mjb-monitor-agent"
+
 version = "0.1.0"
+
 description = "Agent DevOps : déploie une stack de monitoring Prometheus + Grafana à partir d'un fichier YAML."
+
 readme = "README.md"
+
 requires-python = ">=3.10"
+
+license = {text = "MIT"}
+
+authors = [{name = "Mba Joseph Benjamin - @benrootops"}]
+
+classifiers = ["License :: OSI Approved :: MIT License"]
+
 dependencies = ["PyYAML"]
 
+
+
 [project.optional-dependencies]
+
 dev = ["pytest"]
 
+
+
 [project.scripts]
+
 mjb-monitor = "cli.main:main"
+
 mj = "cli.main:main"
+
+
+
 [tool.setuptools]
+
 # Liste explicite : le dépôt contient d'autres dossiers (tests, config, scripts, docker) qui
+
 # ne sont pas des paquets Python.
+
 packages = ["cli", "core"]

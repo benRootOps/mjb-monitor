@@ -238,7 +238,7 @@ pytest -v
 
 - [x] Sécurité de l'agent : conteneurs durcis, `verify` (intégrité des fichiers générés), garde-fous du notifier
 
-- [ ] CI/CD : un workflow GitHub Actions est écrit (`.github/workflows/ci.yml`) mais n'a jamais été exécuté ; le pipeline Gitea reste à écrire
+- [x] CI GitHub Actions validée (tests, fichiers générés, scripts, Trivy)
 
 - [ ] `init`, `network create`, système de plugins
 
@@ -840,9 +840,25 @@ ton fichier de variables hors du projet, en 600, dans un dossier en 700.
 
 
 
-> État : le workflow ci-dessous est écrit mais n'a pas encore été exécuté. Le dépôt de travail est sur Gitea ;
+Le workflow `.github/workflows/ci.yml` s'exécute à chaque push et pull request :
 
-> un pipeline adapté reste à écrire.
+
+
+- **Tests** : `pytest` sur Python 3.10 et 3.12.
+
+- **Fichiers générés** : génère la stack depuis `config/config.yaml`, puis valide `docker-compose.yml`
+
+  (`docker compose config`), `prometheus.yml` (`promtool check config`) et le JSON du dashboard Grafana.
+
+- **Scripts** : syntaxe de `scripts/e2e.sh` (+ ShellCheck à titre informatif).
+
+- **Sécurité** : scan Trivy, bloquant sur HIGH et CRITICAL.
+
+
+
+Limite : la CI génère la stack avec `host_metrics` et `telegram_alerts` désactivés ; le service
+
+`node-exporter` et le notifier ne sont pas encore validés par ce workflow.
 
 
 
