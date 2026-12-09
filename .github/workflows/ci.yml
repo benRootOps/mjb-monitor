@@ -124,9 +124,7 @@ jobs:
 
           IMAGE="$(python -c 'from core.compose_generator import PROMETHEUS_DEFAULT_IMAGE as P; print(P)')"
 
-          docker run --rm -v "$PWD/build/generated:/cfg:ro" --entrypoint promtool \
-
-            "$IMAGE" check config /cfg/prometheus.yml
+          docker run --rm -v "$PWD/build/generated:/cfg:ro" --entrypoint promtool "$IMAGE" check config /cfg/prometheus.yml
 
       - name: Valider le JSON du dashboard Grafana
 
