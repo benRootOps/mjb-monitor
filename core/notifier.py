@@ -8,6 +8,7 @@ plus tard, dans l'ordre. Le jeton n'est jamais écrit dans les journaux.
 import json
 import os
 import signal
+import hashlib
 import sys
 import time
 import urllib.error
@@ -244,17 +245,21 @@ class Queue:
 
 def _fresh_state():
     return {"prom": {"fail": 0, "since": None, "notified": False, "seen": False},
-            "targets": {}}
+            "targets": {}, "ready": None}
 
 
 class Notifier:
-    def __init__(self, fetch, queue, state_path, clock=time.time, tz=timezone.utc):
+    def __init__(self, fetch, queue, state_path, clock=time.time, tz=timezone.utc,
+                 ready_key=""):
         self.fetch, self.queue, self.state_path = fetch, queue, state_path
-        self.clock, self.tz = clock, tz
+        self.clock, self.tz, self.ready_key = clock, tz, ready_key
         state = _read_json(state_path, None)
-        self.state = state if isinstance(state, dict) and "prom" in state else _fresh_state()
+        known = isinstance(state, dict) and "prom" in state
+        self.state = state if known else _fresh_state()
         self.state.setdefault("targets", {})
-        self.ready_sent = False
+        if known and "ready" not in self.state:
+            self.state["ready"] = ready_key     # état d'une version antérieure : déjà annoncé
+        self.state.setdefault("ready", None)
         self.polls_ok = 0
 
     def _save(self):
@@ -345,7 +350,7 @@ class Notifier:
                 del targets[key]
 
     def _check_ready(self, active, now):
-        if self.ready_sent:
+        if self.state.get("ready") == self.ready_key:
             return
         self.polls_ok += 1
         known = [(identify(i), i) for i in active]
@@ -354,7 +359,7 @@ class Notifier:
                       for _, i in known)
         if pending and self.polls_ok < WARMUP_POLLS:
             return
-        self.ready_sent = True
+        self.state["ready"] = self.ready_key
         lines = ["✅ MJB Monitor est en place", f"Surveillance active depuis {fmt(now, self.tz)}."]
         for ident, item in sorted(known, key=lambda p: (p[0][0] == SERVER_KEY, p[0][0])):
             key, name, project = ident
@@ -458,8 +463,9 @@ def main(env=None):
     data_dir = env.get("NOTIFIER_DATA_DIR", "/data")
     tz = make_tz(env)
     queue = Queue(os.path.join(data_dir, "queue.json"))
+    ready_key = hashlib.sha256(chat_id.encode("utf-8")).hexdigest()[:12]
     notifier = Notifier(lambda: fetch_targets(base), queue,
-                        os.path.join(data_dir, "state.json"), tz=tz)
+                        os.path.join(data_dir, "state.json"), tz=tz, ready_key=ready_key)
     sender = Sender(queue, lambda text: send_telegram(token, chat_id, text), tz=tz)
     signal.signal(signal.SIGTERM, lambda *args: sys.exit(0))
     log(f"Notifier démarré (Prometheus : {base}, {len(queue.items)} message(s) en attente).")

@@ -71,6 +71,7 @@ def _stat(panel_id, title, expr, x, red_from=None):
                 "thresholds": {"mode": "absolute", "steps": steps},
                 "unit": "none",
                 "decimals": 0,
+                "noValue": "Pas de données",
             },
             "overrides": [],
         },
@@ -122,11 +123,11 @@ def _gauge(panel_id, title, expr, x):
 def build_dashboard(host_metrics: bool = False) -> dict:
     panels = [
         _stat(1, "Cibles UP",
-              f"count(up{{{FILTER}}} == 1) or vector(0)", x=0),
+              f"count(up{{{FILTER}}} == 1) or (count(up{{{FILTER}}}) * 0)", x=0),
         _stat(2, "Cibles DOWN",
-              f"count(up{{{FILTER}}} == 0) or vector(0)", x=8, red_from=1),
+              f"count(up{{{FILTER}}} == 0) or (count(up{{{FILTER}}}) * 0)", x=8, red_from=1),
         _stat(3, "Projets",
-              f"count(count by (project) (up{{{FILTER}}})) or vector(0)", x=16),
+              f"count(count by (project) (up{{{FILTER}}}))", x=16),
         {
             "id": 4,
             "type": "state-timeline",
