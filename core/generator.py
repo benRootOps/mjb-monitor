@@ -7,12 +7,13 @@ from pathlib import Path
 
 import yaml
 
-from core.config_loader import Config, job_name
+from core.config_loader import Config, DEFAULT_SCRAPE_INTERVAL, job_name
+
 from core.fileutil import write_if_changed
 
 DEFAULT_OUTPUT_DIR = Path("docker/generated")
 SCRAPE_INTERVAL = "15s"
-
+SCRAPE_INTERVAL = DEFAULT_SCRAPE_INTERVAL
 HOST_JOB = "node"  # sans '-' : ne peut jamais entrer en collision avec un job projet-cible
 NODE_EXPORTER_HOST = "node-exporter"
 NODE_EXPORTER_PORT = 9100
@@ -39,8 +40,9 @@ def build_prometheus_config(config: Config) -> dict:
         })
     return {
         "global": {
-            "scrape_interval": SCRAPE_INTERVAL,
-            "evaluation_interval": SCRAPE_INTERVAL,
+            "scrape_interval": config.scrape_interval,
+            "scrape_timeout": config.scrape_timeout,
+            "evaluation_interval": config.scrape_interval,
         },
         "scrape_configs": scrape_configs,
     }
