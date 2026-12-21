@@ -12,11 +12,11 @@ projects:
         # metrics_path: /metrics   # optionnel, /metrics par défaut
 
 # Métriques du serveur (CPU, RAM, disque) via node-exporter.
-host_metrics: true
+host_metrics: false
 scrape_interval: 30s
 scrape_timeout: 20s
 # Alertes Telegram. Il faut TELEGRAM_TOKEN et TELEGRAM_CHAT_ID dans ton fichier de variables.
-telegram_alerts: true
+telegram_alerts: false
 
 #Section plugins: mjb-monitor est basé sur ces plugins par defaut
 #Une evolution et personnalisation futur est envisager

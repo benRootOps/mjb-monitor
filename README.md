@@ -399,8 +399,9 @@ Using pip (requires an internet connection the first time to download `setuptool
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 mjb-monitor --help
-mjb-monitor doctor
+mjb-monitor config validate
 ```
+Before the first `up`, `mjb-monitor doctor` reports the missing Docker network and generated files: that's normal.
 
 For offline installation, there are two options:
 

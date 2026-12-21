@@ -399,8 +399,10 @@ Avec pip (nécessite une connexion la première fois, pour récupérer `setuptoo
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 mjb-monitor --help
-mjb-monitor doctor
+mjb-monitor config validate
 ```
+
+Avant le premier `up`, `mjb-monitor doctor` signale le réseau Docker et les fichiers générés absents : c'est normal.
 
 Hors connexion, deux solutions :
 
