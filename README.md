@@ -1,945 +1,641 @@
 # MJB Monitor Agent
 
-
-
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Version: 1.0.1](https://img.shields.io/badge/Version-1.0.1-blue.svg)](https://github.com/benRootOps/mjb-monitor)
 
-[![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-blue.svg)](https://github.com/benRootOps/mjb-monitor)
+Do you have 2–3 small Docker projects and are you tired of discovering that they have been DOWN for three days?
 
+MJB Monitor deploys a complete Prometheus + Grafana stack with a single command, without modifying your code.
 
+Optionally, it also monitors your server (CPU, RAM, disk) and sends Telegram alerts, even if your network connection is temporarily unavailable.
 
-Agent DevOps modulaire pour déployer une stack Prometheus + Grafana, sans modifier le projet monitoré.
+## Configuration Example
 
-Il surveille tes projets et le serveur, et t'alerte sur Telegram quand quelque chose ne répond plus.
+```yaml
+projects:
+  - name: my-api
+    network: my-network
+    targets:
+      - name: api
+        host: api
+        port: 8000
 
+host_metrics: true
+telegram_alerts: true
+```
 
+Result: one command, one dashboard, one Telegram alert.
 
-## ⚠️ Version 1.0.0 - Version initiale
+## Table of Contents
 
+- [Version 1.0.1](#version-101)
+- [Quick Start](#quick-start)
+- [Development Status](#development-status)
+- [Architecture](#architecture)
+- [CLI Usage](#cli-usage)
+- [Environment Variables File](#environment-variables-file-env)
+- [Scrape Settings](#scrape-settings)
+- [Monitor Your Server](#monitor-your-server-cpu-ram-disk)
+- [Telegram Alerts](#telegram-alerts)
+- [Manually Starting the Generated Stack](#manually-starting-the-generated-stack-without-the-cli)
+- [Running up After a Configuration Change](#running-up-after-a-configuration-change)
+- [Configuration Validation](#configuration-validation)
+- [Installation](#installing-the-mjb-monitor-command)
+- [Security](#agent-security)
+- [Tests](#tests)
+- [Continuous Integration](#continuous-integration)
+- [Grafana Troubleshooting](#grafana-cannot-log-in-with-the-configured-password)
+- [Uninstallation](#uninstallation)
+- [Known Limitations](#known-limitations)
+- [Changelog](#changelog)
 
+## Version 1.0.1
 
-MJB Monitor est en version 1.0.0. Le logiciel est solide et testé sur mes propres projets,
+MJB Monitor is currently at version 1.0.1. The software is stable and has been tested on my own projects, but it is still a young release.
 
-mais il s'agit d'une première version publique.
+**Before using it in production:**
 
+1. Test it first on a simple, non-critical project.
+2. Back up your data and configurations before running `mjb-monitor up`.
+3. Read the entire README, especially the Security and Known Limitations sections.
 
+**What MJB Monitor does not guarantee:**
 
-**Avant toute utilisation en production :**
+- It does not replace external monitoring.
+- It does not guarantee the detection of 100% of failures or the delivery of 100% of alerts in the event of prolonged network outages, hardware failures, or incorrect configuration.
+- It is provided "as is", without any warranty of any kind (see [`LICENSE`](LICENSE)).
 
+**Liability:** You use this tool at your own risk. The author cannot be held responsible for data loss, service downtime, missed alerts, or incorrect configuration.
 
+If you find a bug, open an issue with your configuration (without your secrets) and the output of `mjb-monitor doctor`. Feedback is welcome; please keep it constructive.
 
-1. Testez-le d'abord sur un projet simple, non critique.
+## Quick Start
 
-2. Faites une sauvegarde de vos données et de vos configurations avant `mjb-monitor up`.
+**Requirements:** Python 3.10+, Docker + Docker Compose v2. Tested on Ubuntu (VM). macOS and Windows (WSL2): not tested.
 
-3. Lisez le README en entier, surtout les sections Sécurité et Limites connues.
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+export GRAFANA_ADMIN_PASSWORD='choose-a-strong-password'
+docker network create mjb-monitor-net   # only once (network used by the example configuration)
 
+mjb-monitor config validate
+mjb-monitor up
+```
 
+- Grafana: <http://127.0.0.1:3000> (username: `admin`)
+- Prometheus: <http://127.0.0.1:9090>
 
-**Ce que MJB Monitor ne garantit pas :**
+For offline installation, see [Installing the Command](#installing-the-mjb-monitor-command).
 
+## Development Status
 
-
-- Il ne remplace pas une supervision externe : si toute la machine s'arrête, le notifier
-
-  s'arrête avec elle et aucune alerte ne peut être envoyée.
-
-- Il ne garantit pas la détection de 100% des pannes, ni la livraison de 100% des alertes
-
-  en cas de coupure réseau prolongée, de panne matérielle ou de mauvaise configuration.
-
-- Il est fourni "tel quel", sans garantie d'aucune sorte (voir `LICENSE`).
-
-
-
-**Responsabilité :** Vous utilisez cet outil sous votre propre responsabilité.
-
-L'auteur ne peut être tenu responsable d'une perte de données, d'une indisponibilité,
-
-d'une alerte manquée ou d'une mauvaise configuration.
-
-
-
-Si vous trouvez un bug, ouvrez une issue avec votre config (sans vos secrets) et
-
-la sortie de `mjb-monitor doctor`. Je corrigerai les problèmes identifiés dans les
-
-versions suivantes. Les retours sont bienvenus, mais merci de rester constructif.
-
-
+- [x] `core/config_loader.py`: YAML parsing and validation (multi-project support).
+- [x] `core/generator.py`: generates `prometheus.yml` (one job per target, `project` / `target` labels).
+- [x] `core/compose_generator.py`: generates `docker-compose.yml` (Prometheus + Grafana, external networks, host fallback) and Grafana datasource configuration.
+- [x] `cli/main.py`: `config validate`, `up`, `down`, `doctor`, `status`, `verify`.
+- [x] Port preflight checks (`GRAFANA_PORT`, `PROMETHEUS_PORT`) with suggestions for available ports.
+- [x] `core/dashboard_generator.py`: provisions a Grafana overview dashboard (project filter).
+- [x] Dashboard: "No data" counters appear in grey when Prometheus is unavailable, with automatic refresh every 10 seconds.
+- [x] `scrape_interval` and `scrape_timeout` settings.
+- [x] Docker images pinned by default and configurable through environment variables.
+- [x] `doctor`: full diagnostics without modifying anything (including generated file integrity).
+- [x] `status`: UP/DOWN status of targets by project (through the Prometheus API, read-only).
+- [x] Environment variables file (password, Telegram, ports, images), usable outside the project directory.
+- [x] `mjb-monitor` CLI packaging.
+- [x] Server metrics (CPU, RAM, disk) through node-exporter, enabled with `host_metrics: true`.
+- [x] Telegram alerts with a durable message queue, enabled with `telegram_alerts: true`.
+- [x] `up` removes orphan containers (`--remove-orphans`) and reloads Prometheus only when necessary.
+- [x] Agent security: hardened containers, `verify` (generated file integrity), notifier safeguards.
+- [x] GitHub Actions CI (tests, generated files, scripts, Trivy secrets scan).
+- [ ] `init`, `network create`, plugin system.
 
 ## Architecture
 
-
-
 ```mermaid
-
 flowchart LR
-
-    CFG["config.yaml<br/>+ fichier de variables"] --> CLI
-
-    CLI["mjb-monitor<br/>up · down · status · doctor · verify"] -->|génère| GEN["docker/generated<br/>compose · prometheus.yml<br/>provisioning Grafana · notifier.py"]
-
+    CFG["config.yaml<br/>+ environment variables file"] --> CLI
+    CLI["mjb-monitor<br/>up · down · status · doctor · verify"] -->|generates| GEN["docker/generated<br/>compose · prometheus.yml<br/>Grafana provisioning · notifier.py"]
     GEN -->|docker compose up| STACK
 
-
-
-    subgraph STACK["Stack Docker mjb-monitor"]
-
+    subgraph STACK["MJB Monitor Docker Stack"]
         PROM["Prometheus"]
-
         GRAF["Grafana"]
-
         NODE["node-exporter<br/>(host_metrics)"]
-
         NOTI["notifier<br/>(telegram_alerts)"]
-
-        QUEUE[("file d'attente<br/>sur disque")]
-
+        QUEUE[("disk-based<br/>message queue")]
     end
 
-
-
-    subgraph PROJ["Tes projets (réseaux Docker externes)"]
-
-        T1["cible /metrics"]
-
-        T2["cible /metrics"]
-
+    subgraph PROJ["Your projects (external Docker networks)"]
+        T1["target /metrics"]
+        T2["target /metrics"]
     end
 
-
-
-    PROM -->|scrape toutes les 15 s| T1
-
+    PROM -->|periodic scrape| T1
     PROM -->|scrape| T2
-
     PROM -->|scrape| NODE
-
-    GRAF -->|requêtes| PROM
-
-    NOTI -->|API targets| PROM
-
+    GRAF -->|queries| PROM
+    NOTI -->|targets API| PROM
     NOTI --- QUEUE
-
     NOTI -->|sendMessage| TG["Telegram"]
-
-    CLI -.->|status : lecture seule| PROM
-
-    CLI -.->|verify · doctor : lecture seule| GEN
-
-    USER["Toi"] -->|127.0.0.1:3000| GRAF
-
+    CLI -.->|status: read-only| PROM
+    CLI -.->|verify · doctor: read-only| GEN
+    USER["You"] -->|127.0.0.1:3000| GRAF
 ```
 
+- You describe your projects in `config.yaml`; the agent generates the stack files and starts the stack with Docker Compose.
+- Prometheus joins your projects' Docker networks to collect their metrics: your code is not modified.
+- Prometheus scrapes targets every 15 seconds by default (configurable).
+- The `node-exporter` and `notifier` containers are only created when `host_metrics` and `telegram_alerts` are enabled.
+- Grafana and Prometheus ports are only exposed on `127.0.0.1`. The notifier does not expose any ports.
+- `status`, `verify`, and `doctor` are read-only operations.
 
-
-- Tu décris tes projets dans `config.yaml` ; l'agent génère tous les fichiers de la stack et la lance avec Docker Compose.
-
-- Prometheus rejoint les réseaux Docker de tes projets pour lire leurs métriques : ton code n'est pas modifié.
-
-- Les conteneurs `node-exporter` et `notifier` n'existent que si `host_metrics` et `telegram_alerts` sont activés.
-
-- Les ports de Grafana et de Prometheus ne sont publiés que sur `127.0.0.1`. Le notifier n'ouvre aucun port.
-
-- `status`, `verify` et `doctor` ne font que lire.
-
-
-
-### Chemin d'une alerte, y compris hors connexion
-
-
+### Alert Flow, Including Network Outages
 
 ```mermaid
-
 sequenceDiagram
-
     participant P as Prometheus
-
     participant N as notifier
-
-    participant Q as file sur disque
-
+    participant Q as disk queue
     participant T as Telegram
-
-    N->>P: relevé (toutes les 15 s)
-
-    P-->>N: cible DOWN
-
-    N->>P: relevé suivant (30 s)
-
-    P-->>N: toujours DOWN
-
-    N->>Q: écrit l'alerte
-
-    N->>T: envoie le message
-
-    T--xN: pas de réseau
-
-    Note over N,Q: le message reste dans la file, essais espacés (5 s à 5 min)
-
-    N->>T: réseau revenu : renvoi dans l'ordre
-
+    N->>P: check (every 15 s)
+    P-->>N: target DOWN
+    N->>P: next check (30 s)
+    P-->>N: still DOWN
+    N->>Q: writes the alert
+    N->>T: sends the message
+    T--xN: network unavailable
+    Note over N,Q: message remains in the queue, with retry intervals (5 s to 5 min)
+    N->>T: network restored: resend in order
     T-->>N: ok
-
-    N->>Q: retire le message
-
+    N->>Q: removes the message
 ```
 
-
-
-## Démarrage
-
-
+## CLI Usage
 
 ```bash
-
-python -m venv .venv && source .venv/bin/activate
-
-pip install -r requirements-dev.txt
-
-pytest -v
-
-```
-
-
-
-## État d'avancement
-
-
-
-- [x] `core/config_loader.py` : parsing + validation YAML (multi-projets)
-
-- [x] `core/generator.py` : génération de `prometheus.yml` (un job par target, labels `project`/`target`)
-
-- [x] `core/compose_generator.py` : `docker-compose.yml` (Prometheus + Grafana, réseaux externes, fallback hôte) + datasource Grafana
-
-- [x] `cli/main.py` : `config validate`, `up`, `down`, `doctor`, `status`, `verify`
-
-- [x] Preflight des ports (`GRAFANA_PORT`, `PROMETHEUS_PORT`) avec suggestion d'un port libre
-
-- [x] `core/dashboard_generator.py` : dashboard Grafana « vue d'ensemble » provisionné (filtre par projet)
-
-- [x] Images Docker épinglées par défaut, surchargeables (`PROMETHEUS_IMAGE`, `GRAFANA_IMAGE`, `NODE_EXPORTER_IMAGE`, `NOTIFIER_IMAGE`)
-
-- [x] `doctor` : diagnostic complet sans rien modifier (y compris l'intégrité des fichiers générés)
-
-- [x] `status` : état UP/DOWN des cibles par projet (via l'API de Prometheus, lecture seule)
-
-- [x] Fichier de variables (mot de passe, Telegram, ports, images), utilisable hors du dossier du projet
-
-- [x] Packaging de la commande `mjb-monitor`
-
-- [x] Métriques du serveur (CPU, RAM, disque) via node-exporter, activées par `host_metrics: true`
-
-- [x] Alertes Telegram avec file d'attente durable, activées par `telegram_alerts: true`
-
-- [x] `up` retire les conteneurs orphelins (`--remove-orphans`) et ne recharge Prometheus que si nécessaire
-
-- [x] Sécurité de l'agent : conteneurs durcis, `verify` (intégrité des fichiers générés), garde-fous du notifier
-
-- [x] CI GitHub Actions validée (tests, fichiers générés, scripts, Trivy)
-
-- [ ] `init`, `network create`, système de plugins
-
-
-
-## Utilisation du CLI
-
-
-
-```bash
-
-export GRAFANA_ADMIN_PASSWORD='choisis-un-mot-de-passe-fort'   # ou dans ton fichier de variables
-
-docker network create mjb-monitor-net     # une seule fois, si tes projets l'utilisent
+export GRAFANA_ADMIN_PASSWORD='choose-a-strong-password'
+docker network create mjb-monitor-net
 
 mjb-monitor config validate
-
 mjb-monitor up
-
 mjb-monitor down
-
-mjb-monitor doctor     # diagnostic en lecture seule : Docker, variables, réseaux, ports, images, intégrité des fichiers générés
-
-mjb-monitor status     # état UP/DOWN des cibles par projet (code 1 si une cible n'est pas UP)
-
-mjb-monitor verify     # compare les fichiers générés à ce que la configuration doit produire (lecture seule)
-
+mjb-monitor doctor
+mjb-monitor status
+mjb-monitor verify
 ```
 
+- `doctor`: read-only diagnostics (Docker, environment variables, networks, ports, images, generated file integrity).
+- `status`: UP/DOWN status of targets by project (exit code 1 if a target is not UP).
+- `verify`: compares generated files with what the configuration is expected to produce (read-only).
 
+You can also use `python3 -m cli.main <command>`.
 
-`python3 -m cli.main <commande>` fonctionne aussi.
+Global options (before the command): `--config <file>`, `--output-dir <directory>`, and `--env-file <file>`.
 
-
-
-Options globales (avant la commande) : `--config <fichier>`, `--output-dir <dossier>` et `--env-file <fichier>`.
-
-
-
-Pour ta propre configuration : `cp config/config.yaml config/config.local.yaml`, puis
-
-`mjb-monitor --config config/config.local.yaml up`. `config/config.local.yaml` est ignoré par git ;
-
-`config/config.yaml` sert d'exemple et de référence pour les tests, ne mets pas ta configuration dedans.
-
-
-
-Ports : Grafana écoute sur 3000 et Prometheus sur 9090 (en local uniquement). Si un port est occupé,
-
-`up` s'arrête avant de générer quoi que ce soit et propose un port libre :
-
-
+For your own configuration:
 
 ```bash
+cp config/config.yaml config/config.local.yaml
+mjb-monitor --config config/config.local.yaml up
+```
 
+`config/config.local.yaml` is ignored by Git. `config/config.yaml` is used as an example and test reference: do not put your own configuration in it.
+
+### Ports
+
+Grafana listens on `3000` and Prometheus on `9090` (locally only). If a port is already in use, `up` stops before generating anything and suggests an available port:
+
+```bash
 export GRAFANA_PORT=3001
-
 export PROMETHEUS_PORT=9091
-
 ```
 
+### Docker Images
 
+Image versions are pinned by default (see `core/compose_generator.py`):
 
-Images : versions épinglées par défaut (voir `core/compose_generator.py`) : Prometheus `v3.14.0`,
+- Prometheus: `v3.14.0`
+- Grafana: `13.2.0`
+- node-exporter: `v1.8.2`
+- notifier: `python:3.10-slim`
 
-Grafana `13.2.0`, node-exporter `v1.8.2` et `python:3.10-slim` pour le notifier. Hors connexion, utilise celles
+They can be overridden through the corresponding environment variables.
 
-que tu as déjà en local :
-
-
+When offline, use images already available locally:
 
 ```bash
-
 export PROMETHEUS_IMAGE=prom/prometheus:latest
-
 export GRAFANA_IMAGE=grafana/grafana:latest
-
 export NODE_EXPORTER_IMAGE=prom/node-exporter:latest
-
 ```
 
+Images stored in k3s (containerd) are not visible to Docker: check with `docker image ls`.
 
+`up` does not check whether the images are available: Docker Compose downloads missing images and fails if you are offline. Run `mjb-monitor doctor` before `up` to check.
 
-Les images de k3s (containerd) ne sont pas visibles par Docker : vérifie avec `docker image ls`.
+## Environment Variables File (`.env`)
 
-`up` ne vérifie pas la présence des images : Docker Compose télécharge celles qui manquent, et échoue hors
+The environment variables file allows you to define the Grafana password, Telegram settings, ports, and Docker images.
 
-connexion. Lance `mjb-monitor doctor` avant `up` pour le savoir.
+Create your file from the template:
 
+```bash
+cp .env.example .env
+```
 
+Format: `KEY=value`, one per line (no `export`, no quotes), `#` for comments, no variable expansion.
 
-## Fichier de variables (`.env`) : mot de passe, Telegram, ports, images
+| Variable | Purpose |
+| --- | --- |
+| `GRAFANA_ADMIN_PASSWORD` | Grafana password (required, at least 8 characters). |
+| `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram alerts (when `telegram_alerts: true`). |
+| `GRAFANA_PORT`, `PROMETHEUS_PORT` | Local ports (3000 and 9090 by default). |
+| `PROMETHEUS_IMAGE`, `GRAFANA_IMAGE`, `NODE_EXPORTER_IMAGE`, `NOTIFIER_IMAGE` | Docker images. |
+| `TZ` | Alert display timezone (`Africa/Douala` by default). |
 
+**File lookup order:** the `--env-file` option, then the `MJB_ENV_FILE` variable, then `.env` in the directory where you run the command.
 
+`--env-file ""` (or an empty `MJB_ENV_FILE`) disables file loading.
 
-Les commandes lisent un fichier de variables, au format `CLE=valeur`, une par ligne (sans `export`, sans
+**A variable already defined in your terminal takes priority over the file.** If a value from the file seems to be ignored, check with:
 
-guillemets), avec `#` pour les commentaires et sans expansion de variables. Variables reconnues :
+```bash
+env | grep NAME
+```
 
+> **For production:** keep your environment variables file outside the project, with `600` permissions, inside a directory with `700` permissions. See [Production Secrets](#production-secrets). Never display it using `cat` in front of someone or in a screenshot.
 
+## Scrape Settings
 
-| Variable                                                                     | Rôle                                                        |
-
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
-
-| `GRAFANA_ADMIN_PASSWORD`                                                     | mot de passe de Grafana (obligatoire, 8 caractères minimum) |
-
-| `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`                                         | alertes Telegram (si `telegram_alerts: true`)               |
-
-| `GRAFANA_PORT`, `PROMETHEUS_PORT`                                            | ports locaux (3000 et 9090 par défaut)                      |
-
-| `PROMETHEUS_IMAGE`, `GRAFANA_IMAGE`, `NODE_EXPORTER_IMAGE`, `NOTIFIER_IMAGE` | images Docker                                               |
-
-| `TZ`                                                                         | fuseau d'affichage des alertes (`Africa/Douala` par défaut) |
-
-
-
-**Où l'agent cherche le fichier**, dans cet ordre : l'option `--env-file`, la variable `MJB_ENV_FILE`, puis
-
-`.env` dans le dossier où tu lances la commande. `--env-file ""` (ou `MJB_ENV_FILE` vide) désactive la lecture.
-
-**Une variable déjà définie dans ton terminal a priorité sur le fichier** : si une valeur du fichier semble
-
-ignorée, vérifie avec `env | grep NOM`.
-
-
-
-### Déplacer le fichier hors du dossier du projet (recommandé)
-
-
-
-Garder les secrets en dehors du dépôt évite de les committer par erreur. Procédure :
-
-
-
-1. Crée un dossier réservé à ton utilisateur :
-
-   ```bash
-
-   mkdir -p ~/secrets && chmod 700 ~/secrets
-
-   ```
-
-2. Place le fichier dedans :
-
-   ```bash
-
-   mv .env ~/secrets/mjb.env          # si tu as déjà un .env dans le projet
-
-   # ou, pour partir du modèle :
-
-   cp .env.example ~/secrets/mjb.env
-
-   ```
-
-3. Restreins ses droits, puis renseigne les valeurs avec ton éditeur :
-
-   ```bash
-
-   chmod 600 ~/secrets/mjb.env
-
-   ```
-
-4. Dis à l'agent où le trouver, une fois pour toutes :
-
-   ```bash
-
-   echo 'export MJB_ENV_FILE="$HOME/secrets/mjb.env"' >> ~/.bashrc
-
-   source ~/.bashrc
-
-   ```
-
-   Ou ponctuellement, avec un chemin absolu : `mjb-monitor --env-file /home/<utilisateur>/secrets/mjb.env up`.
-
-5. Vérifie sans afficher les valeurs :
-
-   ```bash
-
-   echo "$MJB_ENV_FILE"
-
-   ls -l "$MJB_ENV_FILE"          # doit afficher -rw-------
-
-   mjb-monitor doctor             # doit afficher « Fichier ... chargé (droits restreints) »
-
-   ```
-
-6. Vérifie que git ne suit aucun vrai fichier de variables :
-
-   ```bash
-
-   git ls-files | grep -i env     # seul .env.example peut apparaître
-
-   grep -qx ".env" .gitignore || echo ".env" >> .gitignore
-
-   ```
-
-   Si un vrai `.env` avait été committé, retire-le de l'index avec `git rm --cached .env` **et change les mots
-
-   de passe et jetons qu'il contenait** : le retirer de l'index n'efface pas l'historique.
-
-
-
-Points à connaître :
-
-
-
-- N'affiche pas le contenu avec `cat` devant quelqu'un ou dans une capture d'écran : il contient tes secrets.
-
-  Pour contrôler sans les montrer, utilise `doctor` ou `grep -c . "$MJB_ENV_FILE"` (nombre de lignes).
-
-- `MJB_ENV_FILE` défini dans `~/.bashrc` n'est lu que par les terminaux interactifs. Pour `cron`, `systemd` ou
-
-  une CI, passe `--env-file` avec un chemin absolu.
-
-- Quand un port est occupé et que tu es dans un terminal interactif, `up` propose un port libre et
-
-  l'**enregistre dans ce fichier** : il doit donc rester modifiable par ton utilisateur. Sans terminal, `up`
-
-  échoue en indiquant la variable à définir.
-
-- Les valeurs ne sont jamais affichées. `doctor` signale un fichier lisible par d'autres utilisateurs.
-
-- Lancée à la main, `docker compose` ne lit pas ce fichier : exporte d'abord les variables.
-
-- **Est-ce sûr en production ?** Acceptable pour un seul serveur si le fichier est en 600, hors de git
-
-  et hors de toute image Docker. Limites : le mot de passe et le jeton sont transmis aux conteneurs comme
-
-  variables d'environnement (visibles avec `docker inspect`). Sur un serveur partagé ou une plateforme
-
-  d'orchestration, préfère le gestionnaire de secrets de la plateforme (variables secrètes de la CI,
-
-  Docker secrets, `systemd` credentials, Vault).
-
-
-
-## Surveiller le serveur (CPU, RAM, disque)
-
-
-
-Ajoute `host_metrics: true` au premier niveau du YAML, au même niveau que `projects` :
-
-
+At the top level of the YAML file, you can define two optional settings:
 
 ```yaml
+scrape_interval: 30s # from 5s to 5m (default: 15s)
+scrape_timeout: 20s # from 1s up to the interval (default: 10s, or the interval if shorter)
+```
 
+On a heavily loaded machine, a longer timeout helps avoid false `context deadline exceeded` errors and targets incorrectly reported as DOWN.
+
+The CPU calculation window follows the scrape interval (`max(1m, 4 × interval)`).
+
+The dashboard automatically refreshes every 10 seconds (available options: 5s, 10s, 30s, 1m, 5m).
+
+When Prometheus becomes unavailable, counters turn grey and display "No data" instead of showing outdated values.
+
+## Monitor Your Server (CPU, RAM, Disk)
+
+Add `host_metrics: true` at the top level of your YAML file, at the same level as `projects`:
+
+```yaml
 projects:
-
-  - name: mon-projet
-
-    network: mon-reseau
-
+  - name: my-project
+    network: my-network
     targets:
-
       - name: api
-
         host: api
-
         port: 8000
 
-
-
 host_metrics: true
-
 ```
 
+`up` will then add:
 
+- A `node-exporter` container: no published ports, the host root filesystem mounted read-only, no `docker.sock`.
+- A Prometheus `node` job (without `project` or `target` labels).
+- Six "Server" panels in the dashboard: CPU, RAM, and most-used disk gauges, followed by CPU, RAM, and disk usage graphs per mount point (`tmpfs`, `overlay`, etc. filesystems are excluded).
 
-`up` ajoute alors :
+The server is not included in "Targets UP", "Targets DOWN", or "Projects". `status` displays it in a "Server" section and returns exit code 1 if it is DOWN. `doctor` checks whether the image is available.
 
+- Values come from the machine running Docker. Inside a VM, these are the VM's metrics, not the host machine's.
+- Default image: `prom/node-exporter:v1.8.2`, configurable through `NODE_EXPORTER_IMAGE`.
+- To disable it: set `host_metrics: false` (or remove the line), then run `up` again. The container is removed, along with the `node` job and its panels. Historical data remains in Prometheus until its retention period expires.
+- The value must be `true` or `false`: any other value is rejected by `config validate`.
 
+## Telegram Alerts
 
-- un conteneur `node-exporter` : aucun port publié, racine de l'hôte montée en lecture seule, pas de `docker.sock` ;
+Add `telegram_alerts: true` at the top level of the YAML file. This is the only switch: the `plugins.telegram` block is not used.
 
-- un job Prometheus `node` (sans labels `project` ni `target`) ;
+`up` will then add a `notifier` container (image `python:3.10-slim`, configurable through `NOTIFIER_IMAGE`, with no exposed ports). It queries Prometheus every 15 seconds and sends messages to Telegram:
 
-- six panneaux « Serveur » dans le dashboard : jauges CPU, RAM et disque le plus rempli, puis courbes CPU,
+- **"MJB Monitor est en place"** is sent once, with the status of each target. The message is not sent again on every restart, unless you change `TELEGRAM_CHAT_ID` or start with an empty queue.
+- **A message when a target becomes unavailable**, after 30 seconds to avoid false alerts. It includes the probable cause in French (stopped service, unresolved hostname, timeout, HTTP error, etc.), followed by a recovery message indicating the outage duration.
+- The same behavior applies to the server (`host_metrics`) and Prometheus itself.
 
-  RAM et disque par point de montage (les systèmes `tmpfs`, `overlay`, etc. sont exclus).
+Each message is written to disk (volume `mjb-monitor_notifier-data`) before being sent and is only removed from the queue once successfully delivered.
 
+If the connection is lost, retry intervals increase (up to 5 minutes). When the connection is restored, messages are sent in order, prefixed with "Message en retard" and the actual event time.
 
+The state of ongoing outages also survives restarts.
 
-Le serveur n'est pas compté dans « Cibles UP », « Cibles DOWN » ni « Projets ». `status` l'affiche dans une
+### Requirements
 
-section « Serveur » et renvoie le code 1 s'il est DOWN. `doctor` vérifie la présence de l'image.
+1. On Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, choose a name and then a username ending in `bot`. BotFather will provide the token (`TELEGRAM_TOKEN`).
+2. Send a message to your bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser. The number after `"chat":{"id":` is your `TELEGRAM_CHAT_ID`. If the response is empty, send a message to the bot first.
+3. Add `TELEGRAM_TOKEN=...` and `TELEGRAM_CHAT_ID=...` to your environment variables file.
+4. `mjb-monitor doctor` checks both variables and the image; `up` refuses to start if they are missing.
 
+The display timezone is `Africa/Douala` (the `TZ` variable). If the image does not contain timezone data, a fixed +1-hour offset is used (`MJB_UTC_OFFSET` can be used to change it).
 
+**To disable alerts:** set `telegram_alerts: false`, then run `up`. The notifier is removed, but its queue remains in the volume.
 
-- Les valeurs sont celles de la machine où tourne Docker. Dans une VM, ce sont celles de la VM, pas de l'hôte :
-
-  elles bougent avec celles du système hôte sans lui être égales.
-
-- Image par défaut `prom/node-exporter:v1.8.2`, surchargeable avec `NODE_EXPORTER_IMAGE`.
-
-- Désactivation : mets `host_metrics: false` (ou retire la ligne) puis relance `up`. Le conteneur est supprimé,
-
-  le job `node` et les panneaux disparaissent. L'historique reste dans Prometheus jusqu'à la fin de sa rétention.
-
-- La valeur doit être `true` ou `false` : toute autre valeur est refusée par `config validate`.
-
-
-
-## Alertes Telegram
-
-
-
-Ajoute `telegram_alerts: true` au premier niveau du YAML. C'est l'unique interrupteur : le bloc
-
-`plugins.telegram` n'est pas utilisé. `up` ajoute alors un conteneur `notifier` (image `python:3.10-slim`,
-
-surchargeable avec `NOTIFIER_IMAGE`, sans port ouvert) qui interroge Prometheus toutes les 15 secondes et écrit
-
-sur Telegram :
-
-
-
-- **« MJB Monitor est en place »** au démarrage, avec l'état de chaque cible ;
-
-- **un message quand une cible ne répond plus**, après 30 secondes pour éviter les fausses alertes, avec la
-
-  cause probable en français (service arrêté, nom introuvable, délai dépassé, erreur HTTP...), puis un message
-
-  de rétablissement avec la durée de la panne ;
-
-- la même chose pour le serveur (`host_metrics`) et pour Prometheus lui-même.
-
-
-
-**Aucune alerte n'est perdue.** Chaque message est écrit sur disque (volume `mjb-monitor_notifier-data`) avant
-
-l'envoi et n'en sort que lorsqu'il est livré. Si la connexion est coupée, les essais sont espacés (jusqu'à
-
-5 minutes) et les messages partent dans l'ordre à la reconnexion, précédés de « Message en retard » avec l'heure
-
-réelle de l'événement. L'état des pannes en cours survit aussi à un redémarrage.
-
-
-
-Prérequis :
-
-
-
-1. Sur Telegram, ouvre @BotFather, envoie `/newbot`, choisis un nom puis un identifiant finissant par `bot` :
-
-   il te donne le jeton (`TELEGRAM_TOKEN`).
-
-2. Écris un message à ton bot, puis ouvre `https://api.telegram.org/bot<JETON>/getUpdates` dans un navigateur :
-
-   le nombre après `"chat":{"id":` est `TELEGRAM_CHAT_ID`. Si la réponse est vide, écris d'abord au bot.
-
-3. Ajoute `TELEGRAM_TOKEN=...` et `TELEGRAM_CHAT_ID=...` dans ton fichier de variables (voir plus haut).
-
-4. `mjb-monitor doctor` vérifie les deux variables et l'image ; `up` refuse de démarrer si elles manquent.
-
-
-
-Le fuseau d'affichage est `Africa/Douala` (variable `TZ`) ; si l'image n'a pas les données de fuseau, un
-
-décalage fixe de +1 h est utilisé (`MJB_UTC_OFFSET` pour le changer).
-
-
-
-Désactivation : `telegram_alerts: false`, puis `up` : le notifier est retiré, mais sa file reste dans le volume.
-
-Pour repartir d'une file vide : `docker volume rm mjb-monitor_notifier-data` (une fois le conteneur retiré).
-
-Si le jeton fuite, révoque-le avec `/revoke` dans @BotFather.
-
-
-
-Limite : si toute la machine s'arrête, le notifier s'arrête avec elle et personne n'est prévenu. Seul un
-
-contrôle extérieur (une autre machine, un service externe) peut détecter ce cas.
-
-
-
-## Lancer la stack générée manuellement (sans le CLI)
-
-
+To start with an empty queue:
 
 ```bash
+docker volume rm mjb-monitor_notifier-data
+```
 
-export GRAFANA_ADMIN_PASSWORD='choisis-un-mot-de-passe-fort'
+Run this after the container has been removed.
 
-docker network create mjb-monitor-net   # si le réseau n'existe pas encore
+If your token is leaked, revoke it using `/revoke` in @BotFather.
 
+## Manually Starting the Generated Stack (Without the CLI)
+
+```bash
+export GRAFANA_ADMIN_PASSWORD='choose-a-strong-password'
+docker network create mjb-monitor-net
 docker compose -f docker/generated/docker-compose.yml up -d
-
 ```
 
+## Running `up` After a Configuration Change
 
-
-Grafana : http://127.0.0.1:3000 (utilisateur `admin`). Prometheus : http://127.0.0.1:9090
-
-
-
-## Relancer `up` après un changement de configuration
-
-
-
-`up` régénère les fichiers puis lance `docker compose up -d --remove-orphans` : un service retiré de la
-
-configuration (par exemple `node-exporter` ou `notifier`) est supprimé.
-
-
-
-Prometheus ne surveille pas son fichier de configuration. Si Prometheus tournait déjà et que `prometheus.yml`
-
-a changé, `up` lui envoie `SIGHUP` pour qu'il le relise, **sauf** si la définition du service `prometheus` a
-
-elle aussi changé dans le compose (image, réseaux, volumes) : Compose recrée alors le conteneur, qui lit déjà
-
-le nouveau fichier. Le `SIGHUP` n'est jamais envoyé à un Prometheus arrêté ou en train de démarrer, car il
-
-le tuerait.
-
-
-
-`up` rend la main dès que les conteneurs démarrent : un `status` lancé aussitôt peut répondre « Prometheus
-
-injoignable » ou « absente ». Attends quelques secondes et relance.
-
-
-
-Le scénario `scripts/e2e.sh reload` vérifie le rechargement avec un vrai Docker.
-
-
-
-Les fichiers générés sont écrits en place (droits 644, dossiers 755, indépendamment de l'umask) : le
-
-fichier `prometheus.yml` est monté tel quel dans le conteneur, un remplacement par rename ne serait pas vu.
-
-
-
-Si tu changes le nom d'une cible, l'ancienne série reste visible dans Grafana (état DOWN) pendant la durée de
-
-la fenêtre affichée, puis disparaît d'elle-même.
-
-
-
-## Validation de la configuration
-
-
-
-`config validate` (et chaque commande) refuse :
-
-
-
-- un hôte vide ou invalide (nom d'hôte ou IPv4 ; IPv6 non géré), un nom de cible hors `[a-z0-9_-]`,
-
-  un `metrics_path` qui ne commence pas par `/` ;
-
-- un nom de réseau invalide, ou le nom réservé `monitoring` (réseau interne de la stack) ;
-
-- deux cibles qui produiraient le même job Prometheus (`<projet>-<cible>`) ;
-
-- `projects`, `targets` ou `plugins` qui n'ont pas la bonne forme, ou un fichier non lisible / non UTF-8 ;
-
-- une clé de plugin qui ressemble à un secret en clair (`token`, `password`, `secret`, `api_key`, ...,
-
-  même imbriquée) : utilise une clé `*_env` qui nomme une variable d'environnement ;
-
-- un `host_metrics` ou un `telegram_alerts` qui n'est pas un booléen.
-
-
-
-## Installation de la commande `mjb-monitor`
-
-
-
-Avec pip (nécessite une connexion la première fois, pour récupérer `setuptools` et `wheel`) :
-
-
+`up` regenerates the files and then runs:
 
 ```bash
+docker compose up -d --remove-orphans
+```
 
+A service removed from the configuration (for example, `node-exporter` or `notifier`) is removed.
+
+Prometheus does not automatically monitor its configuration file. If Prometheus is already running and `prometheus.yml` has changed, `up` sends it `SIGHUP` so it reloads the file, unless the Prometheus service definition has also changed in Compose (image, networks, volumes). In that case, Compose recreates the container, which automatically reads the new file.
+
+`SIGHUP` is never sent to a stopped or starting Prometheus instance, because it would terminate it.
+
+`up` returns as soon as the containers start: running `status` immediately afterward may return "Prometheus unreachable" or "missing". Wait a few seconds and run it again.
+
+The `scripts/e2e.sh reload` scenario verifies reloading using a real Docker instance.
+
+Generated files are written in place (permissions 644, directories 755, regardless of umask): `prometheus.yml` is mounted directly into the container; replacing it through a rename would not be detected.
+
+If you change a target's name, the old series remains visible in Grafana (DOWN) for the duration of the displayed time window, then disappears automatically.
+
+## Configuration Validation
+
+`config validate` (and every command) rejects:
+
+- An empty or invalid host (hostname or IPv4; IPv6 is not supported), a target name outside `[a-z0-9_-]`, or a `metrics_path` that does not start with `/`.
+- An invalid network name or the reserved name `monitoring` (the stack's internal network).
+- Two targets that would generate the same Prometheus job (`<project>-<target>`).
+- `projects`, `targets`, or `plugins` with an incorrect structure, or a file that cannot be read or is not UTF-8.
+- A plugin key that looks like a plaintext secret (`token`, `password`, `secret`, `api_key`, etc., including nested keys): use a `*_env` key that references an environment variable instead.
+- A `host_metrics` or `telegram_alerts` value that is not a boolean.
+- A `scrape_interval` or `scrape_timeout` value outside the allowed limits.
+
+## Installing the `mjb-monitor` Command
+
+Using pip (requires an internet connection the first time to download `setuptools` and `wheel`):
+
+```bash
 python3 -m venv .venv && source .venv/bin/activate
-
 pip install -e .
-
 mjb-monitor --help
-
 mjb-monitor doctor
-
 ```
 
+For offline installation, there are two options:
 
-
-Hors connexion, deux solutions :
-
-
-
-- `pip install -e . --no-build-isolation` si `setuptools` (version 64 ou plus) et `wheel` sont déjà installés ;
-
-- ou le lanceur `bin/mjb-monitor`, qui n'a besoin de rien : `chmod +x bin/mjb-monitor`, puis
-
-  `ln -s "$PWD/bin/mjb-monitor" ~/.local/bin/mjb-monitor` (le dossier `~/.local/bin` doit être dans ton `PATH`).
-
-
-
-La commande lit `config/config.yaml` et écrit dans `docker/generated` **relativement au dossier où tu la lances** :
-
-place-toi dans le dossier de ton projet de monitoring (ou passe `--config` et `--output-dir`).
-
-
-
-## Sécurité de l'agent
-
-
-
-L'agent déploie des conteneurs et exécute du code (le notifier) : il faut aussi le protéger lui-même.
-
-
-
-**Conteneurs durcis.** Chaque service de la stack tourne sans capacités (`cap_drop: ALL`) et avec
-
-`no-new-privileges`. Prometheus, node-exporter et le notifier ont un système de fichiers en lecture seule ;
-
-Prometheus et Grafana tournent en utilisateur non privilégié, le notifier en `nobody` avec une limite de
-
-processus et de mémoire. Aucun conteneur ne monte `docker.sock`, et les ports ne sont publiés que sur
-
-`127.0.0.1`. Le notifier n'a aucun port ouvert ; un conteneur d'initialisation, sans réseau, ne fait que
-
-régler les droits de son volume.
-
-
-
-**Intégrité des fichiers générés.** Les fichiers de `docker/generated` sont montés dans les conteneurs ou lus
-
-au démarrage : celui qui peut les modifier peut faire exécuter du code. Comme la génération est déterministe,
-
-`mjb-monitor verify` recalcule ce que la configuration doit produire et le compare au disque. Il signale :
-
-
-
-- un contenu modifié (avec un extrait de la différence), un fichier absent ou en trop ;
-
-- un lien symbolique, un propriétaire inattendu, des fichiers modifiables par d'autres utilisateurs ;
-
-- une configuration modifiable par tous.
-
-
-
-Un fichier en trop dans `grafana/` est une anomalie (Grafana le chargerait) ; ailleurs, un simple avertissement.
-
-`verify` ne modifie rien et renvoie 1 en cas d'anomalie. `doctor` l'exécute aussi.
-
-
-
-`up` ne lance pas `verify` : il régénère les fichiers et écrase toute modification. Il refuse en revanche
-
-d'écrire à travers un lien symbolique. Lance `verify` (ou `doctor`) avant un `up` si tu veux savoir si les
-
-fichiers ont été touchés.
-
-
-
-**Garde-fous du notifier.** La file de messages est plafonnée (200 ; les plus anciens sont remplacés par un
-
-message qui dit combien d'alertes ont été supprimées), une cible qui change d'état plus de 6 fois par heure est
-
-suspendue avec un message, les messages sont coupés à la limite de Telegram, et un fichier de file trop gros
-
-ou corrompu est mis de côté ou nettoyé au démarrage.
-
-
-
-**Secrets.** Aucun secret n'est écrit dans les fichiers générés (uniquement des références `${VAR}`). Garde
-
-ton fichier de variables hors du projet, en 600, dans un dossier en 700.
-
-
-
-**Limites**
-
-
-
-- Ça réduit les dégâts d'un conteneur compromis ; ça ne protège pas contre quelqu'un qui est déjà `root`
-
-  sur la machine, ni contre une modification du code de l'agent lui-même.
-
-- L'utilisateur du groupe `docker` a de fait les droits de `root` : limite ce groupe.
-
-- Les images sont repérées par leur tag, pas par leur digest : un tag peut être retagué sur une autre image
-
-  (en local, `v3.0.1` et `latest` pouvaient désigner la même image). Vérifie les versions réelles, par exemple
-
-  `docker run --rm --entrypoint /bin/prometheus <image> --version`.
-
-- Les secrets passés en variables d'environnement restent visibles par `docker inspect`.
-
-- Le notifier s'arrête avec la machine : une panne totale n'est pas signalée.
-
-
-
-## Intégration continue
-
-
-
-Le workflow `.github/workflows/ci.yml` s'exécute à chaque push et pull request :
-
-
-
-- **Tests** : `pytest` sur Python 3.10 et 3.12.
-
-- **Fichiers générés** : génère la stack depuis `config/config.yaml`, puis valide `docker-compose.yml`
-
-  (`docker compose config`), `prometheus.yml` (`promtool check config`) et le JSON du dashboard Grafana.
-
-- **Scripts** : syntaxe de `scripts/e2e.sh` (+ ShellCheck à titre informatif).
-
-- **Sécurité** : scan Trivy, bloquant sur HIGH et CRITICAL.
-
-
-
-Limite : la CI génère la stack avec `host_metrics` et `telegram_alerts` désactivés ; le service
-
-`node-exporter` et le notifier ne sont pas encore validés par ce workflow.
-
-
-
-<!-- Le ci présent concerne uniquement la phase de conception de l'agent celui si pouvant se lancer si tu
-
-commite l'agent sur ton depôt git mais le worflow ne bloque pas le push si github pas configurer
-
- -->
-
-
-
-Le workflow `.github/workflows/ci.yml` est prévu pour s'exécuter à chaque push et pull request :
-
-
-
-- **Tests** : `pytest` sur Python 3.10 et 3.12.
-
-- **Fichiers générés** : génère la stack depuis `config/config.yaml`, puis valide `docker-compose.yml`
-
-  (`docker compose config`), `prometheus.yml` (`promtool check config`) et le JSON du dashboard Grafana.
-
-- **Scripts** : syntaxe de `scripts/e2e.sh` (+ ShellCheck à titre informatif).
-
-- **Sécurité** : scan Trivy (dépendances, secrets, configuration), bloquant sur HIGH et CRITICAL.
-
-
-
-Dependabot est configuré pour mettre à jour chaque semaine les actions GitHub et les dépendances Python.
-
-
-
-## Grafana : impossible de se connecter avec le mot de passe défini
-
-
-
-Le mot de passe `GRAFANA_ADMIN_PASSWORD` n'est appliqué qu'à la **création** du volume `mjb-monitor_grafana-data`.
-
-Si ce volume existe déjà (premier `up` avec un autre mot de passe, ou lancé par `scripts/e2e.sh` qui
-
-utilise `test-password-local`), Grafana garde l'ancien mot de passe. Utilisateur : `admin`.
-
-
+- `pip install -e . --no-build-isolation` if `setuptools` (version 64 or higher) and `wheel` are already installed.
+- Or use the `bin/mjb-monitor` launcher, which requires nothing else:
 
 ```bash
-
-# Option 1 : changer le mot de passe dans le conteneur qui tourne
-
-docker compose -f docker/generated/docker-compose.yml exec grafana \
-
-  grafana cli admin reset-admin-password "$GRAFANA_ADMIN_PASSWORD"
-
-
-
-# Option 2 : repartir de zéro (supprime les données Grafana ; les dashboards sont reprovisionnés)
-
-mjb-monitor down
-
-docker volume rm mjb-monitor_grafana-data
-
-mjb-monitor up
-
+chmod +x bin/mjb-monitor
+ln -s "$PWD/bin/mjb-monitor" ~/.local/bin/mjb-monitor
 ```
 
+The `~/.local/bin` directory must be included in your `PATH`.
 
+The command reads `config/config.yaml` and writes to `docker/generated` **relative to the directory where you run it**: make sure you are inside your monitoring project directory (or pass `--config` and `--output-dir`).
 
-## Limites connues
+## Agent Security
 
+The agent deploys containers and executes code (the notifier), so it must also protect itself.
 
+### Hardened Containers
 
-- Un seul projet Compose (`mjb-monitor`) : une seule stack par machine.
+Every service in the stack runs without Linux capabilities (`cap_drop: ALL`) and with `no-new-privileges`.
 
-- Hôtes IPv6 non gérés ; `status` interroge `127.0.0.1` sur `PROMETHEUS_PORT`.
+Prometheus, node-exporter, and the notifier use read-only filesystems. Prometheus and Grafana run as non-privileged users, while the notifier runs as `nobody` with process and memory limits.
 
-- Les métriques serveur sont celles de la machine (ou VM) où tourne Docker ; pas de métriques réseau de l'hôte.
+No container mounts `docker.sock`, and ports are only published on `127.0.0.1`.
 
-- `scripts/e2e.sh` régénère `docker/generated` avec sa propre config : relance `up` avec ta config après l'avoir lancé.
+The notifier exposes no ports; a network-isolated initialization container only sets the permissions on its volume.
 
-- `up` ne vérifie pas les images et n'attend pas que Prometheus réponde (voir plus haut).
+### Generated File Integrity
 
-- Le champ `plugins` n'a pas encore de système de plugins derrière lui : seules les clés `*_env` sont contrôlées
+Files in `docker/generated` are mounted into containers or read at startup: anyone who can modify them may be able to execute code.
 
-  par `doctor`.
+Since generation is deterministic, `mjb-monitor verify` recalculates what the configuration should produce and compares it with the files on disk.
 
+It reports:
 
+- Modified content (with a diff excerpt), missing files, or unexpected files.
+- Symbolic links, unexpected ownership, and files writable by other users.
+- Configuration files writable by everyone.
+
+An unexpected file in `grafana/` is treated as an anomaly (Grafana would load it); elsewhere, it is only a warning.
+
+`verify` does not modify anything and returns exit code 1 if an anomaly is found. `doctor` also runs it.
+
+`up` does not run `verify`: it regenerates the files and overwrites any modifications. However, it refuses to write through a symbolic link.
+
+Run `verify` (or `doctor`) before `up` if you want to check whether the generated files have been modified.
+
+### Notifier Safeguards
+
+The message queue is capped at 200 entries; older messages are replaced by a message indicating how many alerts were dropped.
+
+A target that changes state more than 6 times per hour is suspended, with a notification.
+
+Messages are truncated to Telegram's size limit, and an oversized or corrupted queue file is quarantined or cleaned up at startup.
+
+### Secrets
+
+No secrets are written to generated files (only `${VAR}` references are included).
+
+### Production Secrets
+
+Keeping secrets outside the repository helps prevent accidental commits.
+
+1. Create a directory restricted to your user:
+
+   ```bash
+   mkdir -p ~/secrets && chmod 700 ~/secrets
+   ```
+
+2. Move your environment variables file into it:
+
+   ```bash
+   mv .env ~/secrets/mjb.env
+   # or, to start from the template:
+   cp .env.example ~/secrets/mjb.env
+   ```
+
+3. Restrict its permissions:
+
+   ```bash
+   chmod 600 ~/secrets/mjb.env
+   ```
+
+4. Tell the agent where to find it:
+
+   ```bash
+   echo 'export MJB_ENV_FILE="$HOME/secrets/mjb.env"' >> ~/.bashrc
+   source ~/.bashrc
+   ```
+
+   Or specify it for a single command:
+
+   ```bash
+   mjb-monitor --env-file /home/<username>/secrets/mjb.env up
+   ```
+
+5. Verify without displaying the values:
+
+   ```bash
+   echo "$MJB_ENV_FILE"
+   ls -l "$MJB_ENV_FILE"
+   mjb-monitor doctor
+   ```
+
+   The file should show `-rw-------`, and `doctor` should report "File ... loaded (restricted permissions)".
+
+6. Check that Git is not tracking any real environment variables file:
+
+   ```bash
+   git ls-files | grep -i env
+   grep -qx ".env" .gitignore || echo ".env" >> .gitignore
+   ```
+
+   Only `.env.example` should appear.
+
+If a real `.env` file was previously committed, remove it from the index using:
+
+```bash
+git rm --cached .env
+```
+
+Also change any passwords and tokens it contained. Removing it from the index does not erase it from Git history.
+
+**Things to keep in mind:**
+
+- `MJB_ENV_FILE` defined in `~/.bashrc` is only loaded by interactive terminals. For `cron`, `systemd`, or CI, pass `--env-file` with an absolute path.
+- When a port is already in use and you are in an interactive terminal, `up` suggests an available port and saves it in this file. Therefore, the file must remain writable by your user. Without a terminal, `up` fails and tells you which variable to set.
+- Values are never displayed. `doctor` reports if a file is readable by other users.
+- When running `docker compose` manually, this file is not automatically loaded: export the variables first.
+- **Is it safe for production?** Acceptable for a single server if the file has `600` permissions, is outside Git, and is not included in any Docker image. Limitations: the password and token are passed to containers as environment variables (visible through `docker inspect`). On a shared server or orchestration platform, prefer the platform's secrets manager (CI secret variables, Docker secrets, `systemd` credentials, Vault).
+
+### Security Limitations
+
+- This reduces the damage caused by a compromised container; it does not protect against someone who already has `root` access to the machine or against modifications to the agent's own code.
+- Users in the `docker` group effectively have `root` privileges: restrict membership in this group.
+- Images are identified by their tags, not their digests: a tag can be reassigned to another image. Verify the actual versions, for example:
+
+  ```bash
+  docker run --rm --entrypoint /bin/prometheus <image> --version
+  ```
+
+- Secrets passed as environment variables remain visible through `docker inspect`.
+
+## Tests
+
+The repository contains a test suite (`tests/`) covering validation, file generation, the CLI, `status`, `verify`, and the notifier.
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+```
+
+Tests read `config/config.yaml`: this file must remain the provided example (project `backend-api`, `host_metrics: false`, `telegram_alerts: false`).
+
+If it has been modified, a safeguard stops the test session with a clear message.
+
+To restore the example:
+
+```bash
+git checkout config/config.yaml
+```
+
+Use `config/config.local.yaml` for your own configuration.
+
+The `scripts/e2e.sh` scenario starts a real Docker instance and is used to validate the agent end to end.
+
+## Continuous Integration
+
+The `.github/workflows/ci.yml` workflow runs on every push and pull request:
+
+- **Tests:** `pytest` on Python 3.10 and 3.12.
+- **Generated files:** generates the stack from `config/config.yaml`, then validates `docker-compose.yml` (`docker compose config`), `prometheus.yml` (`promtool check config`), and the Grafana dashboard JSON.
+- **Scripts:** syntax check of `scripts/e2e.sh` (+ ShellCheck for informational purposes).
+- **Security:** Trivy secrets scan. Python dependencies are not pinned yet, so they are not scanned for vulnerabilities.
+
+Limitation: CI generates the stack with `host_metrics` and `telegram_alerts` disabled; the `node-exporter` service and notifier are not yet validated by this workflow.
+
+## Grafana Cannot Log In with the Configured Password
+
+The `GRAFANA_ADMIN_PASSWORD` password is only applied when the `mjb-monitor_grafana-data` volume is first created.
+
+If this volume already exists (for example, after the first `up` with a different password, or after running `scripts/e2e.sh`, which uses `test-password-local`), Grafana keeps the previous password.
+
+Username: `admin`.
+
+### Option 1: Change the Password in the Running Container
+
+```bash
+docker compose -f docker/generated/docker-compose.yml exec grafana \
+  grafana cli admin reset-admin-password "$GRAFANA_ADMIN_PASSWORD"
+```
+
+### Option 2: Start from Scratch
+
+This option deletes Grafana data; dashboards are provisioned again.
+
+```bash
+mjb-monitor down
+docker volume rm mjb-monitor_grafana-data
+mjb-monitor up
+```
+
+## Uninstallation
+
+To stop everything and clean up:
+
+```bash
+mjb-monitor down
+docker volume rm mjb-monitor_grafana-data mjb-monitor_prometheus-data mjb-monitor_notifier-data
+rm -rf docker/generated
+```
+
+This removes the containers, Grafana / Prometheus data, the alert queue, and generated files.
+
+Your `config.yaml` and environment variables file are not affected.
+
+To also uninstall the command:
+
+```bash
+pip uninstall mjb-monitor-agent
+```
+
+## Known Limitations
+
+- Only one Compose project (`mjb-monitor`): one stack per machine. Two agent directories running on the same machine would share containers and volumes; only run one at a time.
+- IPv6 hosts are not supported; `status` queries `127.0.0.1` on `PROMETHEUS_PORT`.
+- Server metrics come from the machine (or VM) running Docker; host network metrics are not collected.
+- On an overloaded machine, scrapes may exceed their timeout and targets may incorrectly appear DOWN: increase `scrape_timeout`.
+- `scripts/e2e.sh` regenerates `docker/generated` using its own configuration: run `up` with your configuration again after executing it.
+- `up` does not check whether images are available and does not wait for Prometheus to become ready.
+- The `plugins` field does not yet have an actual plugin system behind it: only `*_env` keys are checked by `doctor`.
+- Total machine failure is not reported: if the entire machine shuts down, the notifier shuts down with it and nobody is notified. Only an external check (another machine or an external service) can detect this situation.
+
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md) and the [GitHub releases](https://github.com/benRootOps/mjb-monitor/releases).

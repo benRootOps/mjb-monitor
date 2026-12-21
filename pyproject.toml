@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 name = "mjb-monitor-agent"
 
-version = "1.0.0"
+version = "1.0.1"
 
 description = "Agent DevOps : déploie une stack de monitoring Prometheus + Grafana à partir d'un fichier YAML."
 
@@ -37,9 +37,6 @@ dev = ["pytest"]
 [project.scripts]
 
 mjb-monitor = "cli.main:main"
-
-mj = "cli.main:main"
-
 
 
 [tool.setuptools]

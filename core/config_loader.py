@@ -15,7 +15,11 @@ SECRET_KEY_RE = re.compile(
     r"(token|password|passwd|secret|secret_?key|api_?key|private_?key)$", re.IGNORECASE)
 # Réseau créé par la stack elle-même (utilisé par core.compose_generator) : interdit aux projets.
 INTERNAL_NETWORK_NAME = "monitoring"
-
+DURATION_RE = re.compile(r"([0-9]+)(s|m)")
+DEFAULT_SCRAPE_INTERVAL = "15s"
+DEFAULT_SCRAPE_TIMEOUT = "10s"      # valeur par défaut de Prometheus
+MIN_SCRAPE_INTERVAL = 5
+MAX_SCRAPE_INTERVAL = 300
 
 @dataclass(frozen=True)
 class Config:
@@ -23,6 +27,8 @@ class Config:
     plugins: dict = field(default_factory=dict)
     host_metrics: bool = False
     telegram_alerts: bool = False
+    scrape_interval: str = DEFAULT_SCRAPE_INTERVAL
+    scrape_timeout: str = DEFAULT_SCRAPE_TIMEOUT
 
 class ConfigError(Exception):
     pass
@@ -132,6 +138,33 @@ def _check_plugins(plugins):
                 f"Plugin '{pname}' : secret en clair ({', '.join(sorted(found))}). "
                 "Utilise une clé *_env (ex. token_env).")
 
+def duration_seconds(text: str) -> int:
+    """Secondes d'une durée normalisée ('15s', '2m')."""
+    amount, unit = DURATION_RE.fullmatch(text).groups()
+    return int(amount) * (60 if unit == "m" else 1)
+
+
+def _duration(value, key):
+    if not isinstance(value, str) or not DURATION_RE.fullmatch(value):
+        raise ConfigError(
+            f"'{key}' doit être une durée comme 15s ou 1m (reçu : {value!r})")
+    return duration_seconds(value)
+
+
+def _scrape_settings(raw):
+    interval = duration_seconds(DEFAULT_SCRAPE_INTERVAL)
+    if "scrape_interval" in raw:
+        interval = _duration(raw["scrape_interval"], "scrape_interval")
+        if not MIN_SCRAPE_INTERVAL <= interval <= MAX_SCRAPE_INTERVAL:
+            raise ConfigError(
+                f"'scrape_interval' doit être compris entre {MIN_SCRAPE_INTERVAL}s et 5m")
+    timeout = min(duration_seconds(DEFAULT_SCRAPE_TIMEOUT), interval)
+    if "scrape_timeout" in raw:
+        timeout = _duration(raw["scrape_timeout"], "scrape_timeout")
+        if not 1 <= timeout <= interval:
+            raise ConfigError(
+                f"'scrape_timeout' doit être compris entre 1s et scrape_interval ({interval}s)")
+    return f"{interval}s", f"{timeout}s"
 
 def load_config(path) -> Config:
     p = Path(path)
@@ -182,5 +215,7 @@ def load_config(path) -> Config:
     telegram_alerts = raw.get("telegram_alerts", False)
     if not isinstance(telegram_alerts, bool):
         raise ConfigError("'telegram_alerts' doit être true ou false")
-    return Config(projects, plugins, host_metrics, telegram_alerts)
+    scrape_interval, scrape_timeout = _scrape_settings(raw)
+    return Config(projects, plugins, host_metrics, telegram_alerts,
+                  scrape_interval, scrape_timeout)
     

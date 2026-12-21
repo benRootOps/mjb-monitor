@@ -11,8 +11,7 @@ Principes :
 from pathlib import Path
 import hashlib
 import yaml
-
-from core.config_loader import INTERNAL_NETWORK_NAME, Config
+from core.config_loader import INTERNAL_NETWORK_NAME, Config, duration_seconds
 from core.dashboard_generator import write_dashboards
 from core.fileutil import write_if_changed
 from core.generator import (DEFAULT_OUTPUT_DIR, NODE_EXPORTER_HOST,
@@ -219,7 +218,8 @@ def generate_all(config: Config, output_dir=DEFAULT_OUTPUT_DIR) -> dict:
     paths = {
         "prometheus": write_prometheus_config(config, output_dir),
         "compose": write_compose(config, output_dir),
-        "dashboard": write_dashboards(output_dir, config.host_metrics),
+        "dashboard": write_dashboards(output_dir, config.host_metrics,
+                                      duration_seconds(config.scrape_interval)),
     }
     if config.telegram_alerts:
         paths["notifier"] = write_notifier(output_dir)

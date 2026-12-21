@@ -10,7 +10,7 @@ import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-
+from core.config_loader import duration_seconds
 from core.compose_generator import (
     NOTIFIER_DIR,
     NOTIFIER_FILE,
@@ -50,8 +50,8 @@ def expected_files(config) -> dict:
         "docker-compose.yml": render_compose(config),
         "grafana/provisioning/datasources/prometheus.yml": render_grafana_datasource(),
         f"grafana/provisioning/dashboards/{PROVIDER_FILE}": render_provider(),
-        f"grafana/provisioning/dashboards/{DASHBOARD_FILE}": render_dashboard(config.host_metrics),
-    }
+        f"grafana/provisioning/dashboards/{DASHBOARD_FILE}": render_dashboard(
+            config.host_metrics, duration_seconds(config.scrape_interval)),}
     if config.telegram_alerts:
         files[f"{NOTIFIER_DIR}/{NOTIFIER_FILE}"] = notifier_script()
     return files
