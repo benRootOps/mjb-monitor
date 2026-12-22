@@ -1,20 +1,33 @@
 #!/bin/sh
-# Bloque le push si les tests échouent ou si config.yaml n'est plus l'exemple
+# Bloque le push si config/config.yaml n'est plus l'exemple ou si les tests échouent.
+# Contournement exceptionnel : git push --no-verify
 
-echo " Vérification avant push..."
+echo "Vérification avant push..."
 
-# 1. Vérifie que config.yaml est toujours l'exemple
-if ! grep -q "backend-api" config/config.yaml; then
-  echo "❌ BLOQUÉ : config/config.yaml n'est plus l'exemple !"
-  echo " Mets ta config dans config/config.local.yaml"
-  echo " Puis fais : git checkout config/config.yaml"
+CONFIG="config/config.yaml"
+
+# 1. config/config.yaml doit rester l'exemple
+if ! grep -q "backend-api" "$CONFIG" \
+   || ! grep -q "^host_metrics: false" "$CONFIG" \
+   || ! grep -q "^telegram_alerts: false" "$CONFIG"; then
+  echo "❌ BLOQUÉ : $CONFIG n'est plus l'exemple"
+  echo "   (projet backend-api, host_metrics et telegram_alerts à false)."
+  echo "   Mets ta configuration dans config/config.local.yaml,"
+  echo "   puis : git checkout $CONFIG"
   exit 1
 fi
 
-# 2. Lance les tests
-if ! .venv/bin/python -m pytest -q; then
-  echo "❌ BLOQUÉ : les tests échouent, push annulé"
+# 2. Tests
+if [ -x .venv/bin/python ]; then
+  PYTHON=.venv/bin/python
+else
+  PYTHON=python3
+  echo "ℹ️  .venv introuvable, utilisation de python3"
+fi
+
+if ! "$PYTHON" -m pytest -q; then
+  echo "❌ BLOQUÉ : les tests échouent, push annulé."
   exit 1
 fi
 
-echo "✅ OK, push autorisé"
+echo "✅ OK, push autorisé."
