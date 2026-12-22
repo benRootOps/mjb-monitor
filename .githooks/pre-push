@@ -1,0 +1,20 @@
+#!/bin/sh
+# Bloque le push si les tests échouent ou si config.yaml n'est plus l'exemple
+
+echo " Vérification avant push..."
+
+# 1. Vérifie que config.yaml est toujours l'exemple
+if ! grep -q "backend-api" config/config.yaml; then
+  echo "❌ BLOQUÉ : config/config.yaml n'est plus l'exemple !"
+  echo " Mets ta config dans config/config.local.yaml"
+  echo " Puis fais : git checkout config/config.yaml"
+  exit 1
+fi
+
+# 2. Lance les tests
+if ! .venv/bin/python -m pytest -q; then
+  echo "❌ BLOQUÉ : les tests échouent, push annulé"
+  exit 1
+fi
+
+echo "✅ OK, push autorisé"
